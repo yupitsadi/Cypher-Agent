@@ -1,0 +1,47 @@
+# Sentinel-MCP Orchestrator Container
+# TypeScript-based orchestrator with Gemini integration
+
+# Build stage
+FROM node:20-bookworm-slim AS builder
+
+WORKDIR /build
+
+# Copy package files first for better caching
+COPY orchestrator/package*.json ./
+RUN npm ci --only=production
+
+# Copy source code
+COPY orchestrator/ ./
+
+# Build TypeScript
+RUN npm run build || echo "Build step will work once code exists"
+
+# Runtime stage
+FROM node:20-bookworm-slim
+
+# Create non-root user
+RUN groupadd -r orchuser -g 1001 && \
+    useradd -r -g orchuser -u 1001 -m -s /bin/bash orchuser
+
+WORKDIR /app
+
+# Copy dependencies and built files
+COPY --from=builder /build/node_modules ./node_modules
+COPY --from=builder /build/dist ./dist
+COPY --from=builder /build/package*.json ./
+
+# Set ownership
+RUN chown -R orchuser:orchuser /app
+
+# Switch to non-root user
+USER orchuser
+
+# Expose HTTP port
+EXPOSE 3000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD node -e "require('http').get('http://localhost:3000/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1))"
+
+# Start the orchestrator
+CMD ["node", "dist/index.js"]

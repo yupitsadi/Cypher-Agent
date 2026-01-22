@@ -1,0 +1,39 @@
+# Sentinel-MCP Server Container
+# Go-based MCP server with gRPC support
+
+# Build stage
+FROM golang:1.22-bookworm AS builder
+
+WORKDIR /build
+
+# Copy go.mod and go.sum first for better caching
+COPY mcp-server/go.mod mcp-server/go.sum* ./
+RUN go mod download || true
+
+# Copy source code
+COPY mcp-server/ ./
+
+# Build static binary with security flags
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+    -ldflags='-w -s -extldflags "-static"' \
+    -a -installsuffix cgo \
+    -o /build/mcp-server \
+    ./cmd/server
+
+# Runtime stage - minimal distroless image
+FROM gcr.io/distroless/static-debian12:nonroot
+
+# Copy binary from builder
+COPY --from=builder /build/mcp-server /mcp-server
+
+# Distroless runs as nonroot user (uid 65532) by default
+USER nonroot:nonroot
+
+# Expose gRPC port
+EXPOSE 50051
+
+# Health check (distroless doesn't have shell, so we can't use curl)
+# This will be handled by Docker/K8s using TCP checks
+
+# Run the server
+ENTRYPOINT ["/mcp-server"]

@@ -1,0 +1,41 @@
+# Dockerfiles
+infrastructure/dockerfiles/Dockerfile.*
+
+# Node modules
+orchestrator/node_modules
+orchestrator/dist
+orchestrator/.env
+
+# Go build artifacts
+mcp-server/mcp-server
+mcp-server/bin
+mcp-server/vendor
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Secrets
+*.pem
+*.key
+.env
+secrets/
+
+# Test coverage
+coverage/
+*.coverprofile
+
+# Temporary files
+tmp/
+temp/
+*.tmp

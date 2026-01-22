@@ -1,0 +1,104 @@
+# Traefik Dynamic Configuration
+# Rate limiting and middleware
+
+http:
+  middlewares:
+    # ========================================================================
+    # Rate Limiting
+    # ========================================================================
+    
+    rate-limit:
+      rateLimit:
+        average: 100
+        period: 1m
+        burst: 50
+    
+    rate-limit-strict:
+      rateLimit:
+        average: 10
+        period: 1m
+        burst: 5
+    
+    # ========================================================================
+    # Security Headers
+    # ========================================================================
+    
+    security-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        stsPreload: true
+        customFrameOptionsValue: "SAMEORIGIN"
+    
+    # ========================================================================
+    # Authentication
+    # ========================================================================
+    
+    basic-auth:
+      basicAuth:
+        users:
+          - "admin:$apr1$H6uskkkW$IgXLP6ewTrSuBkTrqE8wj/"  # admin:changeme
+          # Generate with: htpasswd -nb username password
+    
+    # ========================================================================
+    # IP Whitelist
+    # ========================================================================
+    
+    ip-whitelist:
+      ipWhiteList:
+        sourceRange:
+          - "127.0.0.1/32"
+          - "10.0.0.0/8"
+          - "172.16.0.0/12"
+          - "192.168.0.0/16"
+
+  # ==========================================================================
+  # Routers
+  # ==========================================================================
+  
+  routers:
+    orchestrator:
+      rule: "Host(`sentinel.localhost`) && PathPrefix(`/api`)"
+      service: orchestrator-service
+      middlewares:
+        - rate-limit
+        - security-headers
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+    
+    mcp-server:
+      rule: "Host(`sentinel.localhost`) && PathPrefix(`/mcp`)"
+      service: mcp-service
+      middlewares:
+        - rate-limit-strict
+        - security-headers
+        - basic-auth
+      entryPoints:
+        - websecure
+  
+  # ==========================================================================
+  # Services
+  # ==========================================================================
+  
+  services:
+    orchestrator-service:
+      loadBalancer:
+        servers:
+          - url: "http://orchestrator:3000"
+        healthCheck:
+          path: /health
+          interval: "10s"
+          timeout: "3s"
+    
+    mcp-service:
+      loadBalancer:
+        servers:
+          - url: "http://mcp-server:50051"
+        healthCheck:
+          interval: "10s"
+          timeout: "3s"

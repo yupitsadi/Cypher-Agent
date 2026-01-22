@@ -1,0 +1,47 @@
+# Example: How to use security profiles in docker-compose.yml
+# 
+# IMPORTANT: For docker-compose, you need to use the profile NAME (not file path) for AppArmor
+# For seccomp, use absolute path or path relative to docker-compose.yml location
+
+version: '3.9'
+
+services:
+  sentinel-attacker:
+    build:
+      context: ../../
+      dockerfile: infrastructure/dockerfiles/Dockerfile.attacker
+    container_name: sentinel-attacker
+    networks:
+      sentinel-attack:
+        ipv4_address: 172.20.0.10
+    
+    # ==================== SECURITY PROFILES ====================
+    # AppArmor: Use profile NAME (must be loaded first with apply-profiles.sh)
+    # Seccomp: Use file path (relative to docker-compose.yml or absolute)
+    security_opt:
+      - apparmor=sentinel-mcp  # Profile name, not file path!
+      - seccomp=${PWD}/infrastructure/security/ctr-seccomp.json  # File path
+    
+    # Additional security hardening
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=100m
+      - /var/tmp:noexec,nosuid,size=100m
+    # ===========================================================
+    
+    environment:
+      - MCPA_LOG_LEVEL=info
+      - MCPA_TOOL_TIMEOUT=300s
+    # ... rest of config ...
+
+networks:
+  sentinel-attack:
+    driver: bridge
+    ipam:
+      config: [{subnet: 172.20.0.0/16}]
+

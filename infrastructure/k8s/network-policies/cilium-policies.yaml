@@ -1,0 +1,175 @@
+# Cilium Network Policies for Sentinel-MCP
+# These policies enforce network segmentation and security
+
+---
+# ============================================================================
+# Control Plane Network Policy
+# ============================================================================
+
+apiVersion: "cilium.io/v2"
+kind: CiliumNetworkPolicy
+metadata:
+  name: control-plane-policy
+  namespace: sentinel
+spec:
+  description: "Restrict control plane network access"
+  endpointSelector:
+    matchLabels:
+      network: control-plane
+  
+  ingress:
+    # Allow Redis access only from MCP server and orchestrator
+    - fromEndpoints:
+      - matchLabels:
+          app: mcp-server
+      - matchLabels:
+          app: orchestrator
+      toPorts:
+      - ports:
+        - port: "6379"
+          protocol: TCP
+    
+    # Allow PostgreSQL access only from MCP server
+    - fromEndpoints:
+      - matchLabels:
+          app: mcp-server
+      toPorts:
+      - ports:
+        - port: "5432"
+          protocol: TCP
+    
+    # Allow OPA access only from MCP server
+    - fromEndpoints:
+      - matchLabels:
+          app: mcp-server
+      toPorts:
+      - ports:
+        - port: "8181"
+          protocol: TCP
+  
+  egress:
+    # Control plane services cannot initiate outbound connections
+    - toEntities:
+      - cluster
+
+---
+# ============================================================================
+# MCP Server Network Policy
+# ============================================================================
+
+apiVersion: "cilium.io/v2"
+kind: CiliumNetworkPolicy
+metadata:
+  name: mcp-server-policy
+  namespace: sentinel
+spec:
+  description: "MCP server network restrictions"
+  endpointSelector:
+    matchLabels:
+      app: mcp-server
+  
+  ingress:
+    # Allow gRPC from orchestrator
+    - fromEndpoints:
+      - matchLabels:
+          app: orchestrator
+      toPorts:
+      - ports:
+        - port: "50051"
+          protocol: TCP
+    
+    # Allow from gateway
+    - fromEndpoints:
+      - matchLabels:
+          app: gateway
+      toPorts:
+      - ports:
+        - port: "50051"
+          protocol: TCP
+  
+  egress:
+    # Allow access to control plane services
+    - toEndpoints:
+      - matchLabels:
+          network: control-plane
+    
+    # Allow access to attacker containers
+    - toEndpoints:
+      - matchLabels:
+          role: attacker
+      toPorts:
+      - ports:
+        - port: "1-65535"
+          protocol: TCP
+
+---
+# ============================================================================
+# Attacker Container Network Policy
+# ============================================================================
+
+apiVersion: "cilium.io/v2"
+kind: CiliumNetworkPolicy
+metadata:
+  name: attacker-policy
+  namespace: sentinel
+spec:
+  description: "Attacker container network restrictions"
+  endpointSelector:
+    matchLabels:
+      role: attacker
+  
+  ingress:
+    # Only accept connections from MCP server
+    - fromEndpoints:
+      - matchLabels:
+          app: mcp-server
+  
+  egress:
+    # Allow connections to target network only
+    - toEndpoints:
+      - matchLabels:
+          network: target
+      toPorts:
+      - ports:
+        - port: "1-65535"
+          protocol: TCP
+        - port: "1-65535"
+          protocol: UDP
+    
+    # Allow DNS resolution
+    - toEndpoints:
+      - matchLabels:
+          k8s:io.kubernetes.pod.namespace: kube-system
+          k8s:k8s-app: kube-dns
+      toPorts:
+      - ports:
+        - port: "53"
+          protocol: UDP
+    
+    # Block all other egress
+    - toEntities:
+      - world
+      toPorts:
+      - ports:
+        - port: "80"
+          protocol: TCP
+        - port: "443"
+          protocol: TCP
+
+---
+# ============================================================================
+# Default Deny Policy
+# ============================================================================
+
+apiVersion: "cilium.io/v2"
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+  namespace: sentinel
+spec:
+  description: "Default deny all traffic"
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - {}

@@ -1,0 +1,39 @@
+# Sentinel-MCP Attacker Container
+# Secure base image with minimal security tools
+
+FROM debian:bookworm-slim
+
+# Metadata
+LABEL maintainer="sentinel-mcp"
+LABEL description="Security testing tools container with hardened configuration"
+
+# Create non-root user
+RUN groupadd -r scanner -g 1001 && \
+    useradd -r -g scanner -u 1001 -m -s /bin/bash scanner
+
+# Install only required security tools with pinned versions
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    nmap=7.93+dfsg1-1 \
+    curl=7.88.1-10+deb12u8 \
+    ca-certificates=20230311 \
+    dnsutils=1:9.18.28-1~deb12u2 \
+    netcat-traditional=1.10-47 \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+# Create directories with proper permissions
+RUN mkdir -p /tmp/scans /opt/tools && \
+    chown -R scanner:scanner /tmp/scans /opt/tools
+
+# Set working directory
+WORKDIR /opt/tools
+
+# Switch to non-root user
+USER scanner
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
+
+# Default command
+CMD ["/bin/bash"]
